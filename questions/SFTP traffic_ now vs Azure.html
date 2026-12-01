@@ -1,0 +1,258 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SFTP traffic: now vs Azure</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@100..125,400..800&display=swap" rel="stylesheet">
+<style>
+/* VOICE: security architecture brief, clinical and exact
+   IDEA: a network timetable, the same zone grid read twice, before and after
+   PICTURE: one zone diagram per state; attack paths march in red, authorised flows in ink
+   COLOUR and TYPE: white, black, signal red for attack, amber for residual; Archivo wide + Archivo
+   LAYOUT: finding and figures on a thick rule, view switch, diagram, numbered flow key, then the one-page-or-two advice */
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0e0e0e);--ink:light-dark(#111,#eee);--mute:light-dark(#666,#9a9a9a);--line:light-dark(#d9d9d9,#2e2e2e);--card:light-dark(#fff,#161616);--zone:light-dark(#f6f6f6,#141414);--red:light-dark(#e4002b,#ff4d6a);--amber:light-dark(#b26a00,#f0a63a);--ok:light-dark(#111,#eee)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Archivo,system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(24px,4vw,52px) max(5vw,16px);max-width:1340px;margin:0 auto}
+h1{font-stretch:112%;font-weight:800;font-size:clamp(28px,4vw,44px);line-height:1.05;margin:0 0 12px;text-wrap:balance;max-width:24ch}
+h2{font-stretch:112%;font-weight:800;font-size:24px;line-height:1.15;margin:0 0 10px}
+.lede{max-width:68ch;color:var(--mute);margin:0}
+.top{border-top:6px solid var(--ink);padding-top:18px}
+.figs{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));gap:0;border-top:1px solid var(--line);margin-top:22px}
+.figs div{padding:12px 16px 12px 0;border-right:1px solid var(--line)}.figs div:last-child{border-right:0}
+.figs b{display:block;font-stretch:112%;font-size:clamp(22px,2.6vw,30px);line-height:1.1}
+.figs b.r{color:var(--red)}.figs span{font-size:14px;color:var(--mute)}
+.bar{display:flex;flex-wrap:wrap;gap:12px 24px;align-items:center;margin:26px 0 12px}
+.seg{display:inline-flex;border:2px solid var(--ink)}
+.seg button{font:600 15px Archivo,sans-serif;min-height:44px;padding:0 18px;border:0;background:transparent;color:var(--ink);cursor:pointer}
+.seg button+button{border-left:2px solid var(--ink)}
+.seg button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+button:focus-visible,label:focus-within{outline:3px solid var(--red);outline-offset:2px}
+.chk{display:inline-flex;align-items:center;gap:8px;min-height:44px;font-size:15px;cursor:pointer}
+.chk input{width:20px;height:20px;accent-color:var(--ink)}
+.sw{display:inline-block;width:28px;height:0;border-top:3px solid var(--ok);vertical-align:middle}
+.sw.m{border-top:3px dashed var(--red)}.sw.a{border-top:3px dashed var(--amber)}
+.views{display:grid;gap:28px}
+.views.cmp{grid-template-columns:repeat(auto-fit,minmax(min(100%,640px),1fr))}
+.view h3{font-stretch:112%;font-size:19px;margin:0 0 4px}
+.view .cap{font-size:14px;color:var(--mute);margin:0 0 8px}
+.scroll{overflow-x:auto}
+svg.dg{display:block;width:100%;min-width:760px;height:auto;color:var(--ink)}
+.zone{fill:var(--zone);stroke:var(--line)}
+.zlab{font:700 12px Archivo,sans-serif;fill:var(--mute)}
+.node rect{fill:var(--card);stroke:var(--ink);stroke-width:1.5}
+.node.bad rect{stroke:var(--red);stroke-width:2.5}
+.node.good rect{stroke-width:2.5}
+.nt{font:700 13px Archivo,sans-serif;fill:currentColor}
+.ns{font:400 11.5px Archivo,sans-serif;fill:var(--mute)}
+.ns.r{fill:var(--red);font-weight:600}
+.fl path{fill:none;stroke-width:2.4}
+.fl.ok path{stroke:var(--ok)}
+.fl.mal path{stroke:var(--red);stroke-dasharray:7 5;animation:march 1.1s linear infinite}
+.fl.res path{stroke:var(--amber);stroke-dasharray:7 5;animation:march 1.4s linear infinite}
+.fl .blk{stroke:var(--red);stroke-width:4;stroke-linecap:round}
+.fl .bdg circle{stroke:var(--bg);stroke-width:2}
+.fl.ok .bdg circle{fill:var(--ok)}.fl.mal .bdg circle{fill:var(--red)}.fl.res .bdg circle{fill:var(--amber)}
+.bdg text{font:700 9.5px Archivo,sans-serif;fill:var(--bg);text-anchor:middle;dominant-baseline:central}
+.fl{cursor:pointer;transition:opacity .2s}
+.mk-ok{fill:var(--ok)}.mk-mal{fill:var(--red)}.mk-res{fill:var(--amber)}
+svg.focus .fl:not(.on){opacity:.1}
+.hide-ok .fl.ok,.hide-mal .fl.mal,.hide-mal .fl.res{display:none}
+@keyframes march{to{stroke-dashoffset:-24}}
+@media (prefers-reduced-motion:reduce){.fl path{animation:none!important}}
+.key{list-style:none;margin:10px 0 0;padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:0 28px}
+.key li{display:grid;grid-template-columns:40px 1fr;gap:10px;padding:9px 6px;border-top:1px solid var(--line);font-size:14.5px;line-height:1.45;cursor:default}
+.key li.on{background:light-dark(#f1f1f1,#1d1d1d)}
+.key li[hidden]{display:none}
+.tag{display:inline-grid;place-items:center;width:34px;height:24px;font:700 12px Archivo,sans-serif;color:var(--bg);background:var(--ok)}
+.tag.mal{background:var(--red)}.tag.res{background:var(--amber)}
+.advice{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:22px;border-top:6px solid var(--ink);padding-top:18px}
+.advice p{margin:0 0 10px;max-width:62ch}
+.advice ol{margin:0;padding-left:20px}.advice li{margin-bottom:6px}
+.note{font-size:13px;color:var(--mute);margin-top:18px}
+a{color:inherit}
+</style>
+</head>
+<body>
+<header class="band">
+  <div class="top">
+    <h1>Today one stolen login is one hop from the data platform. Azure SFTP leaves a locked landing zone.</h1>
+    <p class="lede">Today there is no edge zone: Serv-U SFTP runs on a Windows Server 2019 VM inside the internal VNet, and partners and anyone else reach it over the internet. The future state adds a managed edge in front of it. Black lines are authorised transfers; red dashed lines are attack paths. In the future state, red paths stop at a bar where a control blocks them.</p>
+  </div>
+  <div class="figs" aria-label="Key figures">
+    <div><b class="r">24 h / any source</b><span>SFTP exposure today, vs ~6–8 h/day from allow-listed partners</span></div>
+    <div><b class="r">1 hop</b><span>from an internet login to SQL and the VNet today; no route from the Azure SFTP landing zone</span></div>
+    <div><b class="r">3 systems</b><span>whose credentials sit on the internet-facing host today (SharePoint, SQL, Fabric); none at the edge after</span></div>
+  </div>
+</header>
+
+<main class="band" style="padding-top:0">
+  <div class="bar">
+    <div class="seg" role="group" aria-label="View">
+      <button id="b-current" data-v="current">Current state</button>
+      <button id="b-future" data-v="future">Future state</button>
+      <button id="b-compare" data-v="compare">Side by side</button>
+    </div>
+    <label class="chk"><input type="checkbox" id="c-ok" checked><span class="sw"></span> Authorised</label>
+    <label class="chk"><input type="checkbox" id="c-mal" checked><span class="sw m"></span> Attack paths</label>
+    <span class="chk" style="cursor:default"><span class="sw a"></span> Residual risk</span>
+  </div>
+  <div id="views" class="views"></div>
+</main>
+
+<section class="band">
+  <div class="advice">
+    <div>
+      <h2>One page, not two</h2>
+      <p>The decision is the difference between the states, so keep both on one page with the same layout. Anything that appears, moves or disappears between views is then the thing being changed: the edge zone that doesn't exist today, the public IP on an internal VM, the VM that holds the credentials, the lateral path into the VNet.</p>
+      <p>One link also keeps the story in sync when the design changes. Each view has its own address (#current, #future, #compare), so you can send a reviewer straight to the one they need.</p>
+    </div>
+    <div>
+      <h2>When to split</h2>
+      <ol>
+        <li><b>Different audiences.</b> The current-state attack paths are sensitive. If the future state goes to the board or partners, hand them the #future view, or a screenshot of it, rather than the full page.</li>
+        <li><b>Slides.</b> Use one slide per state at the same scale, then the side-by-side as the decision slide.</li>
+        <li><b>Detailed designs.</b> Network rules, pipeline detail and Sentinel use cases belong in their own documents. This page stays the overview.</li>
+      </ol>
+    </div>
+  </div>
+  <p class="note">Based on the server as described: Serv-U 15.5.4.108 and Syncovery 10.15.7.0 on Windows Server 2019, on the internal VNet with a public IP and no DMZ. Exposed RDP or admin ports (M2) are still to be verified. The future state assumes 2-hour windows around the 6–8-hour transfer cycle.</p>
+</section>
+
+<script>
+{
+const N = {
+  current: [
+    {id:"partners",x:30,y:80,w:150,h:56,t:"Partners",s:["SFTP clients"]},
+    {id:"att",x:30,y:200,w:150,h:90,t:"Anyone on the internet",s:["scanners, stolen or","brute-forced logins"],c:"bad"},
+    {id:"ext",x:30,y:360,w:150,h:56,t:"External SFTP",s:["partner destinations"]},
+    {id:"c2",x:30,y:490,w:150,h:56,t:"Attacker infra",s:["C2, exfil drop"],c:"bad"},
+    {id:"vm",x:300,y:105,w:450,h:240,t:"Windows Server 2019 VM, internal VNet",s:[],top:1},
+    {id:"su",x:315,y:135,w:200,h:150,t:"Serv-U SFTP",s:["15.5.4.108","missing 2026.3 fixes","listening on :22"],c:"bad"},
+    {id:"sy",x:530,y:135,w:205,h:150,t:"Syncovery 10.15.7.0",s:["scheduled transfers","stored credentials:","SharePoint, SQL, Fabric"],c:"bad"},
+    {id:"os",x:315,y:298,w:420,h:32,t:"Windows Server 2019 (64-bit)",s:[]},
+    {id:"tag",x:215,y:112,w:85,h:30,t:"",s:["public IP,","any source"],plain:1},
+    {id:"sql",x:420,y:400,w:150,h:56,t:"SQL",s:["same VNet, :1433"]},
+    {id:"oth",x:600,y:400,w:150,h:56,t:"Other VNet hosts",s:["AD, app servers"]},
+    {id:"sp",x:805,y:110,w:165,h:56,t:"SharePoint Online",s:["Graph API :443"]},
+    {id:"fab",x:805,y:230,w:165,h:56,t:"Microsoft Fabric",s:[":443"]}
+  ],
+  future: [
+    {id:"partners",x:30,y:80,w:150,h:56,t:"Partners",s:["SFTP clients, SSH keys"]},
+    {id:"att",x:30,y:200,w:150,h:90,t:"Attacker",s:["scanners, sprayers,","stolen partner key"],c:"bad"},
+    {id:"ext",x:30,y:360,w:150,h:56,t:"External SFTP",s:["partner destinations"]},
+    {id:"ep",x:230,y:110,w:140,h:190,t:"Azure Blob SFTP",s:["on only in windows","IP allow-list","key-only local users","container per partner","Defender malware scan"],c:"good"},
+    {id:"nat",x:230,y:360,w:140,h:56,t:"NAT gateway",s:["fixed egress IP"]},
+    {id:"pe",x:420,y:120,w:150,h:56,t:"Private endpoint",s:["no public read path"]},
+    {id:"pl",x:420,y:230,w:150,h:70,t:"ADF / Fabric",s:["pipelines","managed identity"]},
+    {id:"sen",x:600,y:120,w:150,h:56,t:"Microsoft Sentinel",s:["logs, alerts"]},
+    {id:"sql",x:600,y:400,w:150,h:56,t:"SQL",s:["private network"]},
+    {id:"sp",x:805,y:110,w:165,h:56,t:"SharePoint Online",s:["Sites.Selected only"]},
+    {id:"fab",x:805,y:230,w:165,h:56,t:"Microsoft Fabric",s:["OneLake shortcut"]}
+  ]
+};
+const F = {
+  current: [
+    {id:"A1",k:"ok",p:[[[180,108],[205,108],[205,170],[300,170]]],b:[258,170],d:"Partners connect over the public internet straight to Serv-U SFTP on :22. It runs on the Windows Server 2019 VM inside the internal VNet, reached through the VM's own public IP. There is no DMZ, and the NSG admits any source."},
+    {id:"A2",k:"ok",p:[[[600,345],[600,385],[180,385]]],b:[300,385],d:"Syncovery pushes to and pulls from external SFTP destinations every 6–8 hours."},
+    {id:"A3",k:"ok",p:[[[750,128],[805,128]]],b:[777,128],d:"Syncovery writes to SharePoint Online over the Graph API, using credentials stored on the VM."},
+    {id:"A4",k:"ok",p:[[[495,345],[495,400]]],b:[495,362],d:"Syncovery loads SQL on the same VNet (:1433)."},
+    {id:"A5",k:"ok",p:[[[750,258],[805,258]]],b:[777,258],d:"Syncovery delivers files to Microsoft Fabric."},
+    {id:"M1",k:"mal",p:[[[180,228],[215,228],[215,205],[300,205]]],b:[258,205],d:"Anyone on the internet can reach the same internal SFTP service on :22: scanning, brute force and credential stuffing, with no source restriction."},
+    {id:"M2",k:"mal",p:[[[180,262],[222,262],[222,240],[300,240]]],b:[258,240],d:"With any valid login, exploit Serv-U 15.5.4.108's unpatched critical flaws (fixed in 2026.3) to take over the Windows Server 2019 host. Also any exposed RDP or admin ports (to verify)."},
+    {id:"M3",k:"mal",p:[[[675,345],[675,400]],[[550,345],[550,400]]],b:[675,365],d:"From the compromised VM, lateral movement to SQL, AD and other hosts on the flat internal network."},
+    {id:"M4",k:"mal",p:[[[180,535],[198,535],[198,578],[788,578],[788,152],[805,152]],[[788,272],[805,272]]],b:[500,578],d:"Stolen Syncovery credentials replayed against SharePoint Online and Fabric from attacker infrastructure. Moving the server to a DMZ doesn't stop this."},
+    {id:"M5",k:"mal",p:[[[300,325],[285,325],[285,505],[180,505]]],b:[240,505],d:"Command-and-control and data exfiltration outbound from the VM."}
+  ],
+  future: [
+    {id:"F1",k:"ok",p:[[[180,108],[205,108],[205,140],[230,140]]],b:[205,124],d:"Partners connect only during scheduled windows, from allow-listed IPs, with SSH keys. Files land in their own container."},
+    {id:"F2",k:"ok",p:[[[370,148],[420,148]],[[495,176],[495,230]]],b:[395,148],d:"A blob-created event triggers a pipeline, which reads the file over the private endpoint."},
+    {id:"F3",k:"ok",p:[[[570,245],[760,245],[760,138],[805,138]]],b:[760,190],d:"The pipeline writes to SharePoint with a managed identity limited to named sites (Sites.Selected)."},
+    {id:"F4",k:"ok",p:[[[570,264],[805,264]]],b:[690,264],d:"Fabric reads the landing container through a OneLake shortcut, with no copy."},
+    {id:"F5",k:"ok",p:[[[530,300],[530,360],[675,360],[675,400]]],b:[600,360],d:"The pipeline loads SQL over the private network."},
+    {id:"F6",k:"ok",p:[[[450,300],[450,388],[180,388]]],b:[400,388],d:"Outbound partner transfers run from the pipeline through the NAT gateway (fixed egress IP)."},
+    {id:"F7",k:"ok",p:[[[370,124],[385,124],[385,96],[675,96],[675,120]]],b:[530,96],d:"Storage logs and Defender alerts flow to Sentinel."},
+    {id:"X1",k:"mal",p:[[[180,212],[226,212]]],x:226,b:[202,212],d:"Outside the transfer windows the SFTP endpoint is off: nothing is listening."},
+    {id:"X2",k:"mal",p:[[[180,234],[226,234]]],x:226,b:[202,234],d:"Sources not on the allow-list are rejected by the storage firewall."},
+    {id:"X3",k:"mal",p:[[[180,256],[226,256]]],x:226,b:[202,256],d:"Password spraying fails because local users are key-only, and there is no MFT software or OS to exploit."},
+    {id:"X4",k:"mal",p:[[[370,280],[408,280]]],x:408,b:[389,280],d:"There is no compute in the landing zone and no route into the VNet, so lateral movement has nowhere to go."},
+    {id:"R1",k:"res",p:[[[180,278],[230,278]]],b:[202,278],d:"Residual risk: a stolen partner key used from an allow-listed IP during a window reaches only that partner's container. Uploads are malware-scanned and logged to Sentinel."}
+  ]
+};
+const Z = {current:[[10,"Internet",190],[215,"Internal VNet: no DMZ, the SFTP VM has its own public IP",555],[785,"Microsoft cloud services",205]],future:[[10,"Internet",190],[215,"Azure edge (PaaS)",170],[400,"Internal VNet",370],[785,"Microsoft cloud services",205]]};
+const TITLE = {current:"Current state: Serv-U SFTP on Windows Server 2019, inside the internal VNet, open to the internet",future:"Future state: Azure Blob SFTP with pipelines"};
+const CAP = {current:"Every attack path ends inside the network or in the data platform.",future:"Attack paths stop at the edge; one residual path is limited to a single partner container."};
+const esc = s => String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"}[c]));
+
+function svg(st){
+  const z = Z[st].map(([x,l,w]) => `<rect class="zone" x="${x}" y="30" width="${w}" height="560"/><text class="zlab" x="${x+12}" y="52">${l}</text>`).join("");
+  const fl = F[st].map(f => {
+    const paths = f.p.map((pts,i) => {
+      const d = "M" + pts.map(p => p.join(",")).join(" L");
+      const end = f.x ? "" : (i === 0 || f.id !== "M3" ? ` marker-end="url(#ah-${st}-${f.k})"` : ` marker-end="url(#ah-${st}-${f.k})"`);
+      return `<path d="${d}"${end}/>`;
+    }).join("");
+    const blk = f.x ? `<line class="blk" x1="${f.x}" y1="${f.p[0][0][1]-9}" x2="${f.x}" y2="${f.p[0][0][1]+9}"/>` : "";
+    const bdg = `<g class="bdg"><circle cx="${f.b[0]}" cy="${f.b[1]}" r="10.5"/><text x="${f.b[0]}" y="${f.b[1]}">${f.id}</text></g>`;
+    return `<g class="fl ${f.k}" data-id="${f.id}" tabindex="0" role="button" aria-label="${esc(f.id+': '+f.d)}">${paths}${blk}</g>`;
+  }).join("");
+  const nd = N[st].map(n => {
+    if (n.plain) return `<g class="node">${n.s.map((x,i)=>`<text class="ns r" x="${n.x+n.w/2}" y="${n.y+12+i*14}" text-anchor="middle">${esc(x)}</text>`).join("")}</g>`;
+    if (n.top) return `<g class="node"><rect x="${n.x}" y="${n.y}" width="${n.w}" height="${n.h}" style="stroke-dasharray:0"/><text class="nt" x="${n.x+12}" y="${n.y+20}">${esc(n.t)}</text></g>`;
+    const lines = n.s.map((s,i) => `<text class="ns${/missing|any/.test(s)&&n.c==='bad'?' r':''}" x="${n.x+n.w/2}" y="${n.y+n.h/2+6+i*15-(n.s.length-1)*7.5+ (n.s.length>2?4:0)}" text-anchor="middle">${esc(s)}</text>`).join("");
+    const ty = n.s.length === 0 ? n.y + n.h/2 + 5 : n.y + n.h/2 - 8 - (n.s.length-1)*7.5 + (n.s.length>2?4:0);
+    return `<g class="node ${n.c||''}"><rect x="${n.x}" y="${n.y}" width="${n.w}" height="${n.h}"/><text class="nt" x="${n.x+n.w/2}" y="${ty}" text-anchor="middle">${esc(n.t)}</text>${lines}</g>`;
+  }).join("");
+  const badges = F[st].map(f => `<g class="fl ${f.k} bdgwrap" data-id="${f.id}"><g class="bdg"><circle cx="${f.b[0]}" cy="${f.b[1]}" r="10.5"/><text x="${f.b[0]}" y="${f.b[1]}">${f.id}</text></g></g>`).join("");
+  const mk = ["ok","mal","res"].map(k => `<marker id="ah-${st}-${k}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="mk-${k}" d="M0,0 L10,5 L0,10 z"/></marker>`).join("");
+  return `<svg class="dg" viewBox="0 0 1000 600" role="img" aria-label="${esc(TITLE[st]+'. '+CAP[st])}"><defs>${mk}</defs>${z}${fl}${nd}${badges}</svg>`;
+}
+function key(st){
+  return `<ol class="key">` + F[st].map(f => `<li data-id="${f.id}" data-k="${f.k}"><span class="tag ${f.k}">${f.id}</span><span>${esc(f.d)}</span></li>`).join("") + `</ol>`;
+}
+function view(st){
+  return `<section class="view" data-st="${st}"><h3>${TITLE[st]}</h3><p class="cap">${CAP[st]}</p><div class="scroll">${svg(st)}</div>${key(st)}</section>`;
+}
+const V = document.getElementById("views"), cOk = document.getElementById("c-ok"), cMal = document.getElementById("c-mal");
+let cur = "current";
+function filt(){
+  for (const s of V.querySelectorAll("svg")) { s.classList.toggle("hide-ok", !cOk.checked); s.classList.toggle("hide-mal", !cMal.checked); }
+  for (const li of V.querySelectorAll(".key li")) li.hidden = (li.dataset.k === "ok" && !cOk.checked) || (li.dataset.k !== "ok" && !cMal.checked);
+}
+function render(v){
+  if (!["current","future","compare"].includes(v)) v = "current";
+  cur = v;
+  V.className = "views" + (v === "compare" ? " cmp" : "");
+  V.innerHTML = v === "compare" ? view("current") + view("future") : view(v);
+  for (const b of document.querySelectorAll(".seg button")) b.setAttribute("aria-pressed", b.dataset.v === v);
+  filt();
+}
+function focus(sec, id){
+  const s = sec.querySelector("svg");
+  s.classList.toggle("focus", !!id);
+  for (const g of s.querySelectorAll(".fl")) g.classList.toggle("on", g.dataset.id === id);
+  for (const li of sec.querySelectorAll(".key li")) li.classList.toggle("on", li.dataset.id === id);
+}
+V.addEventListener("mouseover", e => {
+  const t = e.target.closest("[data-id]"), sec = e.target.closest(".view");
+  if (sec) focus(sec, t ? t.dataset.id : null);
+});
+V.addEventListener("mouseleave", () => { for (const sec of V.querySelectorAll(".view")) focus(sec, null); });
+V.addEventListener("focusin", e => { const t = e.target.closest("[data-id]"), sec = e.target.closest(".view"); if (sec && t) focus(sec, t.dataset.id); });
+V.addEventListener("click", e => {
+  const t = e.target.closest(".fl"), sec = e.target.closest(".view");
+  if (!t || !sec) return;
+  const li = sec.querySelector(`.key li[data-id="${t.dataset.id}"]`);
+  if (li) li.scrollIntoView({block:"nearest", behavior:"smooth"});
+});
+for (const b of document.querySelectorAll(".seg button")) b.addEventListener("click", () => { location.hash = b.dataset.v; render(b.dataset.v); });
+cOk.addEventListener("change", filt); cMal.addEventListener("change", filt);
+window.addEventListener("hashchange", () => render(location.hash.slice(1)));
+render(location.hash.slice(1) || "current");
+}
+</script>
+</body>
+</html>
